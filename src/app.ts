@@ -4,7 +4,6 @@ import { authorize, identity, ToolError } from './access.ts'
 import { load } from './data.ts'
 import { reads } from './reads.ts'
 import { actions } from './actions.ts'
-import { writeFileSync } from 'node:fs'
 
 // Let the strict tool schema see every original key, including __proto__.
 const envelope = identity.extend({ args: z.unknown() }).strict()
@@ -23,8 +22,7 @@ export function createApp(path = 'actions_log.jsonl') {
   app.get('/tools', (_req, res) => res.json(tools.map((t) => t.definition)))
   app.post('/reset', (_req, res) => {
     const fresh = load()
-    writeFileSync(path, '', { mode: 0o600 })
-    tools = [...reads, ...actions(fresh, path)]
+    tools = [...reads, ...actions(fresh, path, 'reset')]
     db = fresh
     res.json({ ok: true, data: {} })
   })

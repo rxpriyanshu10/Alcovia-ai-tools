@@ -203,6 +203,40 @@ it('leaves the schedule unchanged if the log cannot be written', async () => {
   expect(JSON.stringify(await call('list_sessions', { student_id }))).not.toContain(good)
 })
 
+it.each(['missing', 'truncated', 'partial'])(
+  'stops writes after a %s log until explicit reset',
+  async (fault) => {
+    expect((await move(good)).ok).toBe(true)
+    const committed = log()
+    if (fault === 'missing') rmSync(path)
+    else writeFileSync(path, fault === 'partial' ? committed + '{"tool":' : '')
+    const result = await move('2026-12-25T11:00:00Z')
+    expect(result.ok).toBe(false)
+    const history = await call('list_sessions', { student_id })
+    expect(
+      history.data.sessions.find((s: { session_id: string }) => s.session_id === 'S005').start,
+    ).toBe(good)
+    expect((await request(app).post('/reset')).body.ok).toBe(true)
+    expect(log()).toBe('')
+    expect((await move(good)).ok).toBe(true)
+  },
+)
+
+it('replays multibyte feedback and escalation without dropping or duplicating entries', async () => {
+  const text = 'बहुत अच्छा 🎉'
+  expect((await call('log_feedback', { student_id, text })).ok).toBe(true)
+  const args = { student_id, reason: 'support', summary: text }
+  expect((await call('escalate_to_coach', args)).ok).toBe(true)
+  const before = log()
+  app = createApp(path)
+  expect(log()).toBe(before)
+  expect((await call('log_feedback', { student_id, text })).data.feedback.feedback_id).toBe(
+    'FB-0002',
+  )
+  expect((await call('escalate_to_coach', args)).data.task.task_id).toBe('T-0002')
+  expect(log().trim().split('\n')).toHaveLength(4)
+})
+
 it('shares one quota across roles even with concurrent requests', async () => {
   const responses = await Promise.all(
     ['P014', 'C02', 'ST014', 'C02'].map((id, i) =>

@@ -1,4 +1,4 @@
-import { appendFileSync, readFileSync } from 'node:fs'
+import { appendFileSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { z } from 'zod'
 import { isDeepStrictEqual } from 'node:util'
 import { authorize, identity, ToolError, type Caller } from './access.ts'
@@ -63,7 +63,7 @@ function checkMove(db: Data, session: Session, start: number) {
   }
 }
 
-export function actions(db: Data, path: string) {
+export function actions(db: Data, path: string, mode: 'restore' | 'reset' = 'restore') {
   const counts = new Map<string, number>()
   const count = (key: string) => counts.get(key) ?? 0
   const nextId = (prefix: string, key: string) =>
@@ -82,11 +82,17 @@ export function actions(db: Data, path: string) {
   }
 
   let replaying = true
+  let committedBytes = 0
 
   // No await between validation, append and mutation in this single-process service.
   function record(caller: Caller, row: Event, data: object) {
-    if (!replaying)
-      appendFileSync(path, JSON.stringify({ ...caller, ...row, data }) + '\n', { mode: 0o600 })
+    if (!replaying) {
+      // Do not silently create a new history or append after an incomplete write.
+      if (statSync(path).size !== committedBytes) throw Error('Action log size changed')
+      const line = JSON.stringify({ ...caller, ...row, data }) + '\n'
+      appendFileSync(path, line, { mode: 0o600 })
+      committedBytes += Buffer.byteLength(line)
+    }
     apply(row)
     return data
   }
@@ -148,8 +154,15 @@ export function actions(db: Data, path: string) {
 
   // Re-run authorization, policy and input checks without appending a second time.
   // Discard this snapshot on any discrepancy, without printing private log contents.
+  // On reset, finish building the replacement tools before clearing the old log.
+  if (mode === 'reset') {
+    writeFileSync(path, '', { mode: 0o600 })
+    replaying = false
+    return tools
+  }
   appendFileSync(path, '', { mode: 0o600 })
   const log = readFileSync(path, 'utf8')
+  committedBytes = Buffer.byteLength(log)
   if (log && !log.endsWith('\n')) throw Error('Incomplete action log')
   for (const [index, line] of log.split('\n').entries()) {
     if (!line) continue
