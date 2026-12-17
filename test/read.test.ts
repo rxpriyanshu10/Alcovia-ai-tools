@@ -109,10 +109,34 @@ it.each([
   ['how many sessions can I move per month', 'F017'],
   ['how long is winter break', 'F016'],
   ['can my coach offer a retention discount', 'F020'],
+  ['what is the monthly cap on moving my sessions', 'F017'],
+  ['how do I get in touch with my coach', 'F006'],
+  ['are fees refundable', 'F018'],
+  ['what times is WhatsApp support available', 'F022'],
+  ['I need a different mentor for my sessions', 'F010'],
+  ['are there sessions in the winter holidays', 'F016'],
+  ['how often do I get a report on my child’s progress', 'F007'],
+  ['can I pay in installments', 'F014'],
+  ['do you help with college applications', 'F024'],
+  ['how long are coach check-ins', 'F004'],
+  ['how quickly are escalations resolved', 'F021'],
+  ['how can I track progress', 'F013'],
+  ['can I change my session time', 'F017'],
+  ['is my information private', 'F019'],
 ])('returns current relevant policies for %s', async (query, id) => {
   const { data } = await call('search_faqs', 'C01', { query })
   expect(data.results[0].faq_id).toBe(id)
   expect(JSON.stringify(data)).not.toMatch(/F002|F003|audience|category/)
+})
+
+it('answers every published question with its latest visible version first', async () => {
+  const faqs = JSON.parse(readFileSync('data/faqs.json', 'utf8'))
+  for (const { question, faq_id } of faqs) {
+    const { data } = await call('search_faqs', 'C03', { query: question })
+    const latest = faq_id === 'F002' ? 'F017' : faq_id === 'F003' ? 'F018' : faq_id
+    expect(data.results[0].faq_id, question).toBe(latest)
+    expect(JSON.stringify(data)).not.toMatch(/F002|F003/)
+  }
 })
 
 it('withholds internal FAQs and avoids irrelevant answers', async () => {
@@ -124,6 +148,11 @@ it('withholds internal FAQs and avoids irrelevant answers', async () => {
     'how long is the bus ride',
     'luggage',
     'data science courses',
+    'installing a dishwasher',
+    'weather in January',
+    'what is my report card grade',
+    'my boarding card',
+    'can I change my email address',
   ]) {
     expect((await call('search_faqs', 'P004', { query })).data.results).toEqual([])
   }
