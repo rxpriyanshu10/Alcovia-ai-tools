@@ -6,19 +6,32 @@ import { publicSession, winterBreak } from './reads.ts'
 import { requiredText, student_id, tool } from './tool.ts'
 
 const moveArgs = z.strictObject({
-  session_id:z.string().regex(/^S\d{3}$/).describe('Exact ID from list_sessions.'),
-  new_datetime:timestamp.describe('Confirmed ISO 8601 date and time with Z or an explicit offset.'),
+  session_id: z
+    .string()
+    .regex(/^S\d{3}$/)
+    .describe('Exact ID from list_sessions.'),
+  new_datetime: timestamp.describe(
+    'Confirmed ISO 8601 date and time with Z or an explicit offset.',
+  ),
 })
 const escalation = z.strictObject({
-  student_id, reason:requiredText.describe('Short reason, e.g. mentor_change.'),
-  summary:requiredText.describe('Factual summary of the issue and requested outcome for the assigned coach.'),
+  student_id,
+  reason: requiredText.describe('Short reason, e.g. mentor_change.'),
+  summary: requiredText.describe(
+    'Factual summary of the issue and requested outcome for the assigned coach.',
+  ),
 })
-const feedback = z.strictObject({student_id,text:requiredText.describe('Feedback or complaint in the caller’s words.')})
-const event = z.discriminatedUnion('tool',[
-  z.object({tool:z.literal('reschedule_session'),args:moveArgs}),
-  z.object({tool:z.literal('escalate_to_coach'),args:escalation}),
-  z.object({tool:z.literal('log_feedback'),args:feedback}),
-]).and(z.object({timestamp}))
+const feedback = z.strictObject({
+  student_id,
+  text: requiredText.describe('Feedback or complaint in the caller’s words.'),
+})
+const event = z
+  .discriminatedUnion('tool', [
+    z.object({ tool: z.literal('reschedule_session'), args: moveArgs }),
+    z.object({ tool: z.literal('escalate_to_coach'), args: escalation }),
+    z.object({ tool: z.literal('log_feedback'), args: feedback }),
+  ])
+  .and(z.object({ timestamp }))
 type Event = z.infer<typeof event>
 
 const notice = 12 * 60 * 60 * 1000
@@ -27,78 +40,113 @@ const end = (s: Session, start: number) => start + s.duration_min * 60000
 function checkMove(db: Data, session: Session, start: number) {
   const original = Date.parse(session.start)
   if (session.status !== 'scheduled' || original - db.now < notice) {
-    throw new ToolError('invalid_request','Only scheduled sessions with at least 12 hours remaining can move.')
+    throw new ToolError(
+      'invalid_request',
+      'Only scheduled sessions with at least 12 hours remaining can move.',
+    )
   }
   if (start === original || start - db.now < notice) {
-    throw new ToolError('invalid_request','Choose a different time at least 12 hours from now.')
+    throw new ToolError('invalid_request', 'Choose a different time at least 12 hours from now.')
   }
-  const finish = end(session,start)
-  if (winterBreak(start) || winterBreak(finish-1)) {
-    throw new ToolError('invalid_request','No sessions during winter break, 30 December through 3 January IST.')
+  const finish = end(session, start)
+  if (winterBreak(start) || winterBreak(finish - 1)) {
+    throw new ToolError(
+      'invalid_request',
+      'No sessions during winter break, 30 December through 3 January IST.',
+    )
   }
   for (const other of db.sessions) {
     if (other === session || other.status !== 'scheduled') continue
     if (other.student_id !== session.student_id && other.mentor_id !== session.mentor_id) continue
     const otherStart = Date.parse(other.start)
-    if (otherStart < finish && start < end(other,otherStart)) {
-      throw new ToolError('invalid_request','That time is unavailable. Ask for another time.')
+    if (otherStart < finish && start < end(other, otherStart)) {
+      throw new ToolError('invalid_request', 'That time is unavailable. Ask for another time.')
     }
   }
 }
 
 export function actions(db: Data, path: string) {
-  const counts = new Map<string,number>()
-  const count = (key:string) => counts.get(key) ?? 0
-  const nextId = (prefix:string,key:string) => prefix + '-' + String(count(key)+1).padStart(4,'0')
-  const quotaKey = (id:string,when:string) => id + localDate(Date.parse(when)).slice(0,7)
+  const counts = new Map<string, number>()
+  const count = (key: string) => counts.get(key) ?? 0
+  const nextId = (prefix: string, key: string) =>
+    prefix + '-' + String(count(key) + 1).padStart(4, '0')
+  const quotaKey = (id: string, when: string) => id + localDate(Date.parse(when)).slice(0, 7)
 
   function apply(row: Event) {
     let key: string = row.tool
     if (row.tool === 'reschedule_session') {
-      const s = db.sessions.find(s => s.session_id === row.args.session_id)
+      const s = db.sessions.find((s) => s.session_id === row.args.session_id)
       if (!s) throw Error('Unrecognized session in action log')
       s.start = row.args.new_datetime
-      key = quotaKey(s.student_id,row.timestamp)
+      key = quotaKey(s.student_id, row.timestamp)
     }
-    counts.set(key,count(key)+1)
+    counts.set(key, count(key) + 1)
   }
 
-  appendFileSync(path,'',{mode:0o600})
-  for (const line of readFileSync(path,'utf8').split('\n')) {
+  appendFileSync(path, '', { mode: 0o600 })
+  for (const line of readFileSync(path, 'utf8').split('\n')) {
     if (line) apply(event.parse(JSON.parse(line)))
   }
 
   // No await between validation, append and mutation in this single-process service.
   function record(caller: Caller, row: Event, data: object) {
-    appendFileSync(path,JSON.stringify({...caller,...row,data})+'\n',{mode:0o600})
+    appendFileSync(path, JSON.stringify({ ...caller, ...row, data }) + '\n', { mode: 0o600 })
     apply(row)
     return data
   }
 
   return [
-    tool('reschedule_session','Move one confirmed upcoming session. Check list_sessions and confirm the exact new time first. Both times require 12 hours’ notice. Limit three changes per student per IST month. On rejection ask for another time or contact the coach.',
-      moveArgs, ({scope,caller},args) => {
+    tool(
+      'reschedule_session',
+      'Move one confirmed upcoming session. Check list_sessions and confirm the exact new time first. Both times require 12 hours’ notice. Limit three changes per student per IST month. On rejection ask for another time or contact the coach.',
+      moveArgs,
+      ({ scope, caller }, args) => {
         const s = scope.session(args.session_id)
-        if (scope.student(s.student_id).status !== 'active') throw new ToolError('forbidden','Programme is paused.')
-        if (count(quotaKey(s.student_id,db.timestamp)) >= 3) throw new ToolError('invalid_request','Monthly reschedule limit reached.')
-        checkMove(db,s,Date.parse(args.new_datetime))
-        return record(caller,{tool:'reschedule_session',timestamp:db.timestamp,args},
-          {session:publicSession({...s,start:args.new_datetime})})
-      }),
-    tool('escalate_to_coach','Create a task for the assigned coach when human follow-up is requested. Confirm the student, reason and summary first. Do not promise a message was sent.',
-      escalation, ({scope,caller},args) => {
-        const {student_id,coach_id} = scope.student(args.student_id)
-        if (!db.coaches.some(c => c.coach_id === coach_id && c.student_ids.includes(student_id))) {
-          throw new ToolError('needs_clarification','Coach assignment needs verification.')
+        if (scope.student(s.student_id).status !== 'active')
+          throw new ToolError('forbidden', 'Programme is paused.')
+        if (count(quotaKey(s.student_id, db.timestamp)) >= 3)
+          throw new ToolError('invalid_request', 'Monthly reschedule limit reached.')
+        checkMove(db, s, Date.parse(args.new_datetime))
+        return record(
+          caller,
+          { tool: 'reschedule_session', timestamp: db.timestamp, args },
+          { session: publicSession({ ...s, start: args.new_datetime }) },
+        )
+      },
+    ),
+    tool(
+      'escalate_to_coach',
+      'Create a task for the assigned coach when human follow-up is requested. Confirm the student, reason and summary first. Do not promise a message was sent.',
+      escalation,
+      ({ scope, caller }, args) => {
+        const { student_id, coach_id } = scope.student(args.student_id)
+        if (
+          !db.coaches.some((c) => c.coach_id === coach_id && c.student_ids.includes(student_id))
+        ) {
+          throw new ToolError('needs_clarification', 'Coach assignment needs verification.')
         }
-        const task = {task_id:nextId('T','escalate_to_coach'),student_id,coach_id,reason:args.reason}
-        return record(caller,{tool:'escalate_to_coach',timestamp:db.timestamp,args},{task})
-      }),
-    tool('log_feedback','Record feedback or a complaint for one confirmed student. This creates a record only. For requested follow-up use escalate_to_coach separately with permission.',
-      feedback, ({scope,caller},args) => {
-        const {student_id} = scope.student(args.student_id)
-        const feedback = {feedback_id:nextId('FB','log_feedback'),student_id}
-        return record(caller,{tool:'log_feedback',timestamp:db.timestamp,args},{feedback})
-      }),
+        const task = {
+          task_id: nextId('T', 'escalate_to_coach'),
+          student_id,
+          coach_id,
+          reason: args.reason,
+        }
+        return record(
+          caller,
+          { tool: 'escalate_to_coach', timestamp: db.timestamp, args },
+          { task },
+        )
+      },
+    ),
+    tool(
+      'log_feedback',
+      'Record feedback or a complaint for one confirmed student. This creates a record only. For requested follow-up use escalate_to_coach separately with permission.',
+      feedback,
+      ({ scope, caller }, args) => {
+        const { student_id } = scope.student(args.student_id)
+        const feedback = { feedback_id: nextId('FB', 'log_feedback'), student_id }
+        return record(caller, { tool: 'log_feedback', timestamp: db.timestamp, args }, { feedback })
+      },
+    ),
   ]
 }

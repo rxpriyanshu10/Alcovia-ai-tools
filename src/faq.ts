@@ -33,8 +33,15 @@ export function search(scope: Scope, query: string) {
     const previous = current.get(f.question)
     if (!previous || previous.updated_at < f.updated_at) current.set(f.question, f)
   }
-  const q = query.toLowerCase().replace(/\s+/g,' ')
-  const exact = [...current.values()].find(f => f.question.toLowerCase().replace(/\?$/, '') === q.replace(/\?$/, ''))
-  const matches = exact ? [exact] : [...current.values()].filter(f => topics[f.faq_id]?.test(q))
-  return matches.map(({faq_id, question, answer, updated_at}) => ({faq_id, question, answer, updated_at}))
+  const q = query.toLowerCase().replace(/\s+/g, ' ')
+  const exact = [...current.values()].find(
+    (f) => f.question.toLowerCase().replace(/\?$/, '') === q.replace(/\?$/, ''),
+  )
+  const matches = exact ? [exact] : [...current.values()].filter((f) => topics[f.faq_id]?.test(q))
+  return matches.map(({ faq_id, question, answer, updated_at }) => ({
+    faq_id,
+    question,
+    answer,
+    updated_at,
+  }))
 }
