@@ -39,11 +39,63 @@ it('scopes before normalized name filtering and keeps both Aaravs', async () => 
 })
 
 it('does not assert disputed milestones or invent missing data', async () => {
-  expect((await call('get_roadmap', 'P002', { student_id: 'ST002' })).error.code).toBe(
-    'needs_clarification',
-  )
+  const conflict = await call('get_roadmap', 'P002', { student_id: 'ST002' })
+  expect(conflict.error.code).toBe('needs_clarification')
+  expect(conflict.error.message).toContain('ST002-G1-M2')
+  expect(conflict.error.message).toContain('2026-12-18')
+  expect(conflict.error.message).not.toContain('not submitted yet')
   expect((await call('get_roadmap', 'ST015', { student_id: 'ST015' })).error.code).toBe('not_found')
   expect((await call('get_progress', 'ST015', { student_id: 'ST015' })).data.entries).toEqual([])
+})
+
+it('exposes normalized progress from both source formats in chronological order', async () => {
+  for (const [student_id, id, date] of [
+    ['ST002', 'L006', '2026-12-17'],
+    ['ST006', 'L023', '2026-12-07'],
+    ['ST011', 'L042', '2026-11-09'],
+    ['ST003', 'L010', '2026-11-02'],
+  ]) {
+    const { data } = await call('get_progress', student_id, { student_id })
+    const dates = data.entries.map((e: { date: string }) => e.date)
+    expect(dates).toEqual([...dates].sort())
+    expect(data.entries).toContainEqual({ student_id, log_id: id, date, text: expect.any(String) })
+    if (student_id === 'ST003') expect(data.entries).toHaveLength(4)
+  }
+})
+
+it('publishes precise argument schemas and rejects missing, extra or wrongly typed arguments', async () => {
+  const definitions = (await request(app).get('/tools')).body
+  const required = [
+    [],
+    ['student_id'],
+    ['student_id'],
+    ['student_id'],
+    ['query'],
+    ['session_id', 'new_datetime'],
+    ['student_id', 'reason', 'summary'],
+    ['student_id', 'text'],
+  ]
+  for (const [i, sample] of samples.entries()) {
+    const { name, parameters } = definitions[i]
+    expect(name).toBe(sample.tool)
+    expect(parameters.required ?? []).toEqual(required[i])
+    const post = (args: object) =>
+      request(app)
+        .post('/tools/' + name)
+        .send({ ...sample.request, args })
+    const args = sample.request.args
+    for (const key of required[i]) {
+      expect((await post({ ...args, [key]: undefined })).body.error.code).toBe('invalid_request')
+    }
+    for (const key of [...Object.keys(parameters.properties), 'caller_id', 'role']) {
+      expect((await post({ ...args, [key]: ['unexpected'] })).body.error.code).toBe(
+        'invalid_request',
+      )
+    }
+  }
+  expect(definitions[2].parameters.properties.status.enum).toEqual(['past', 'upcoming'])
+  expect(definitions[3].parameters.properties.from.format).toBe('date')
+  expect(definitions[5].parameters.properties.new_datetime.format).toBe('date-time')
 })
 
 it('handles inclusive dates and rejects impossible or reversed ranges', async () => {

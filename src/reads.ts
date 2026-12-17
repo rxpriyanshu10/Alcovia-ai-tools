@@ -27,7 +27,11 @@ export const reads = [
   tool(
     'list_students',
     'Resolve accessible student IDs first. Optional case-insensitive partial name. If multiple students match, ask which one before acting. Never guess an ID.',
-    z.strictObject({ name: requiredText.optional() }),
+    z.strictObject({
+      name: requiredText
+        .describe('Part of the student name. Omit to list all accessible students.')
+        .optional(),
+    }),
     ({ scope }, { name }) => ({
       students: scope.students
         .filter((s) => s.name.toLowerCase().includes(name?.toLowerCase() ?? ''))
@@ -53,13 +57,21 @@ export const reads = [
         (e) => e.student_id === student_id && e.date > plan.updated_at,
       )
       for (const milestone of plan.goals.flatMap((g) => g.milestones)) {
-        if (
-          milestone.status === 'done' &&
-          newer.some((e) => e.text.includes("'" + milestone.title + "' is still pending"))
-        ) {
+        if (milestone.status !== 'done') continue
+        // Only flag an explicit outstanding status next to this exact title.
+        const title = milestone.title.toLowerCase()
+        const conflict = newer.find(({ text }) => {
+          const note = text.toLowerCase()
+          if (!note.includes(title)) return false
+          const suffix = note.slice(note.indexOf(title) + title.length)
+          return /^['"’”]?\s*(?:[-:]\s*)?(?:is\s+)?(?:still\s+)?(?:pending|incomplete|not (?:done|submitted|complete|completed))\b/.test(
+            suffix,
+          )
+        })
+        if (conflict) {
           throw new ToolError(
             'needs_clarification',
-            'Roadmap completion conflicts with a newer progress entry. Verify the milestone with the coach.',
+            `The ${plan.updated_at} roadmap marks ${milestone.milestone_id} done, but progress on ${conflict.date} reports it pending. Confirm with the coach.`,
           )
         }
       }
@@ -113,7 +125,11 @@ export const reads = [
   tool(
     'search_faqs',
     'Look up a programme policy by topic or question. Returns current answers visible to the caller. Empty means no supported answer. Never infer a policy from an unrelated result.',
-    z.strictObject({ query: requiredText }),
+    z.strictObject({
+      query: requiredText.describe(
+        'One focused policy question, such as how much notice is needed to reschedule.',
+      ),
+    }),
     ({ scope }, { query }) => ({ results: search(scope, query) }),
   ),
 ]

@@ -48,7 +48,7 @@ const roadmap = z.object({
       title: str,
       milestones: z.array(
         z.object({
-          milestone_id: str,
+          milestone_id: z.string().regex(/^ST\d{3}-G\d+-M\d+$/),
           title: str,
           due_date: date,
           status: z.enum(['done', 'in_progress', 'not_started']),

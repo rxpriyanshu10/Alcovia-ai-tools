@@ -12,7 +12,7 @@ const moveArgs = z.strictObject({
     .regex(/^S\d{3}$/)
     .describe('Exact ID from list_sessions.'),
   new_datetime: timestamp.describe(
-    'Confirmed ISO 8601 date and time with Z or an explicit offset.',
+    'Confirmed time with seconds and an offset, e.g. 2026-12-28T17:30:00+05:30 or 2026-12-28T12:00:00Z.',
   ),
 })
 const escalation = z.strictObject({
@@ -94,7 +94,7 @@ export function actions(db: Data, path: string) {
   const tools = [
     tool(
       'reschedule_session',
-      'Move one confirmed upcoming session. Check list_sessions and confirm the exact new time first. Both times require 12 hours’ notice. Limit three changes per student per IST month. On rejection ask for another time or contact the coach.',
+      'Move one scheduled session. Use list_sessions first and confirm the session ID and time with the caller. Ask if ambiguous. Both times require 12 hours’ notice. No overlaps or Dec 30–Jan 3 IST. Three changes per student per IST month. After an uncertain response, recheck the schedule before retrying.',
       moveArgs,
       ({ scope, caller }, args) => {
         const s = scope.session(args.session_id)
