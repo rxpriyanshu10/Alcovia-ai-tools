@@ -3,28 +3,28 @@ import type { Scope } from './access.ts'
 // Match both the query and published questions against the same vocabulary.
 // A topic must agree before ordinary word overlap can influence ranking.
 const topics = [
-  /^what is (?:the )?(?:alcovia )?(?:program(?:me)?|alcovia)$|\bages?\b|who can join|eligib|program(?:me)? duration/,
-  /reschedul|\bnotice\b|(?:mov(?:e|ing)|change).*session|session.*(?:limit|mov(?:e|ing)|change|per month)/,
+  /^(?:what is|how long is) (?:the )?(?:alcovia )?(?:program(?:me)?|alcovia)$|\bages?\b|who can join|eligib|program(?:me)? duration/,
+  /reschedul|^(?:notice|how (?:much|many hours) notice)\b|(?:mov(?:e|ing)|change|shift).*session|session.*(?:limit|mov(?:e|ing)|change|per month|notice period)/,
   /refund|money back/,
   /(?:how long|duration|minutes|length).*(?:session|check.in)|(?:session|check.in).*(?:last|duration|minutes|length)/,
   /\bmiss(?:ed|es|ing)?\b.*session|session.*miss|no.show/,
   /contact.*coach|(?:reach|touch|message).*coach|coach.*(?:reply|contact)/,
   /progress.*report|report.*progress|parent.*update/,
-  /download|install\b.*app|app.*install\b/,
-  /workshop/,
-  /(?:change|switch|replace|new|different).*mentor|mentor.*change/,
-  /\bpause|pausing|put .*hold/,
+  /(?:download|install).*\bapp\b|\bapp\b.*(?:download|install)|download link/,
+  /\bworkshops?\b/,
+  /(?:change|switch|replace|new|different).*\bmentor\b(?! sessions?\b)|mentor change/,
+  /\b(?:pause[ds]?|pausing)(?:$| for | during |.*\bprogram(?:me)?\b)|program(?:me)?.*paus|put .*hold/,
   /roadmap/,
   /^(?!.*report).*progress|track.*milestone/,
   /payment|\bpay\b|instal+ment|upi|(?:credit|debit) card/,
   /sibling|second child|family discount/,
-  /winter|holiday|\bbreak\b|session.*(?:december|january)/,
+  /winter (?:break|holiday|closure)|holidays?\b|session.*(?:december|january|winter)|winter.*session/,
   /privacy|student data|data protect|protect.*data|who can see|data safe|information private/,
   /retention|renewal|coach.*discount|discount.*coach/,
   /escalat|\bsla\b/,
   /whatsapp|support hours/,
   /certificate|portfolio/,
-  /university|college|applications?\b/,
+  /\b(?:university|college)\b|^applications?$/,
 ]
 
 function normalize(text: string) {
@@ -44,6 +44,15 @@ export function search(scope: Scope, query: string) {
 
   const q = normalize(query)
   const matches = topics.filter((pattern) => pattern.test(q))
+  // A general discount query can match both policies. A specific internal
+  // request must never fall back to an unrelated family policy.
+  if (
+    /^(?:(?:what|any|are there|do you offer) )?discounts?(?: available| are available| policy)?$/.test(
+      q,
+    )
+  ) {
+    matches.push(/\bdiscount\b/)
+  }
   const words = new Set(q.split(' ').filter((word) => word.length >= 4))
   const ranked = []
   for (const [question, faq] of current) {

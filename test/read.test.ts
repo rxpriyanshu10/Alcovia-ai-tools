@@ -175,10 +175,29 @@ it.each([
   ['how can I track progress', 'F013'],
   ['can I change my session time', 'F017'],
   ['is my information private', 'F019'],
+  ['how long is the programme?', 'F001'],
+  ['Can I change the time of my mentor session?', 'F017'],
+  ['how do I change my mentor for future sessions?', 'F010'],
+  ['How much notice do I need?', 'F017'],
+  ['Is 12 hours notice enough to shift my session?', 'F017'],
+  ['mentor session notice period', 'F017'],
+  ['what happens if I miss a session without notice?', 'F005'],
+  ['how do I get the app download link?', 'F008'],
+  ['can we pause for exams?', 'F011'],
+  ['how do I apply to university?', 'F024'],
 ])('returns current relevant policies for %s', async (query, id) => {
   const { data } = await call('search_faqs', 'C01', { query })
   expect(data.results[0].faq_id).toBe(id)
   expect(JSON.stringify(data)).not.toMatch(/F002|F003|audience|category/)
+})
+
+it('limits broad discount searches to the caller’s audience', async () => {
+  for (const caller of ['P007', 'ST008', 'C01']) {
+    const { data } = await call('search_faqs', caller, { query: 'What discounts are available?' })
+    expect(data.results.map((r: { faq_id: string }) => r.faq_id).sort()).toEqual(
+      caller === 'C01' ? ['F015', 'F020'] : ['F015'],
+    )
+  }
 })
 
 it('answers every published question with its latest visible version first', async () => {
@@ -205,6 +224,12 @@ it('withholds internal FAQs and avoids irrelevant answers', async () => {
     'what is my report card grade',
     'my boarding card',
     'can I change my email address',
+    'job application',
+    'how can I download a tax invoice?',
+    'pause the music',
+    'winter weather forecast',
+    'how do I break a tie?',
+    'does a teacher get a discount?',
   ]) {
     expect((await call('search_faqs', 'P004', { query })).data.results).toEqual([])
   }
