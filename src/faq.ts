@@ -3,10 +3,10 @@ import type { Scope } from './access.ts'
 // Small, curated vocabulary. Require a distinguishing topic instead of
 // returning another policy just because it also mentions a coach or session.
 const topics: Record<string, RegExp> = {
-  F001: /what is (?:the )?(?:alcovia|programme?\b)|age|who can join|eligib/,
-  F017: /reschedul|move .*session|notice|change .*session|session.*limit/,
+  F001: /^what is (?:the )?(?:alcovia )?(?:program(?:me)?|alcovia)\??$|\bages?\b|who can join|eligib|program(?:me)? duration/,
+  F017: /reschedul|move .*session|notice|change .*session|session.*(?:limit|move|change)/,
   F018: /refund|money back/,
-  F004: /how long|duration|minutes|length/,
+  F004: /(?:how long|duration|minutes|length).*(?:session|check.in)|(?:session|check.in).*(?:last|duration|minutes|length)/,
   F005: /miss(?:ed|es|ing)?\b|no.show/,
   F006: /contact|reach .*coach|coach.*reply|message .*coach/,
   F007: /report|parent.*update/,
@@ -19,7 +19,7 @@ const topics: Record<string, RegExp> = {
   F014: /payment|pay\b|instal+ment|upi|card/,
   F015: /sibling|second child|family discount/,
   F016: /winter|holiday|break|december|january/,
-  F019: /privacy|data|protect|who can see/,
+  F019: /privacy|student data|data protect|protect.*data|who can see|data safe/,
   F020: /retention|renewal|coach.*discount|discount.*coach/,
   F021: /escalat|sla\b/,
   F022: /whatsapp|support hours/,
