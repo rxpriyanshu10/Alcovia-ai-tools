@@ -1,28 +1,20 @@
 # Alcovia assistant tools
 
-Use Node.js 22.21+ and npm. From the repository root, run `npm ci && npm start`.
-After installation, `npm start` serves [GET /tools](http://127.0.0.1:3000/tools) on loopback by default.
-Set `HOST` or `PORT` to override. Run `npm test` and `npm run typecheck` for verification. Tests use isolated logs.
+With Node.js 22.21+ and npm, run `npm ci && npm start` from the repository root. After installation, use `npm start`. Override the loopback address and port with `HOST` and `PORT`.
 
-Send JSON to `POST /tools/<name>` using the examples in [sample_calls.json](data/sample_calls.json).
-Discovery returns an array of tools with argument schemas in `parameters`. Check `ok` even on HTTP 200.
-`POST /reset` reloads the original fixtures and clears the action log.
+- [GET /tools](http://127.0.0.1:3000/tools) lists eight tools with JSON schemas in `parameters`. Send [example requests](data/sample_calls.json) to `POST /tools/<name>`. Check `ok` even on HTTP 200.
+- `POST /reset` restores the fixtures and clears the action log and counters. Run `npm test` and `npm run typecheck` for verification. Tests use isolated logs.
 
-## Access and privacy
+## Access and data decisions
 
-- As specified in the [brief](ASSIGNMENT.md), the calling app authenticates and supplies the identity. Keep this test service private. Anyone with network access can assert an identity or reset it.
-- Teens see themselves. Parents and coaches need reciprocal links. Missing and inaccessible IDs both return `forbidden` to prevent enumeration. Name searches return all accessible matches, including both Aaravs for C02.
-- The loader drops contact details and internal notes, including S010’s injected instructions and S012’s sensitive note. All roles get only the family summary or null. Feedback and escalation text remain inert JSON.
-
-## Data decisions
-
-- Time comes from `meta.json` (21 December 2026, 10 AM IST). Compare instants across UTC and IST. Deduplicate S057. S006 is past despite its stored status. Upcoming excludes cancellations. Unfiltered history preserves S068, but upcoming returns `needs_clarification` because it falls during winter break.
-- Interpret slash dates as DD/MM/YYYY and normalize the lowercase progress ID. Ranges include both endpoints. L057 disputes ST002’s prototype status. Flag newer notes that explicitly mark a named completed milestone pending. Other wording may go undetected. ST015 has no roadmap (`not_found`) or progress (empty list).
-- Filter FAQs by audience first (internal means coaches), then keep the newest answer per question. Exact questions and curated topic patterns favor precision and may miss paraphrases. F017 and F018 supersede F002 and F003.
+- Keep the service private. The [brief](ASSIGNMENT.md) assumes the app supplies authenticated identities. Direct clients can assert identities or reset state.
+- Teens see themselves. Parents and coaches need reciprocal links. Unknown and inaccessible IDs return `forbidden`. Name searches preserve both Aaravs for C02. The loader drops contacts and internal notes, including S010’s injection and S012’s confidential note. Everyone gets only family summaries or null.
+- Use `meta.json` time (21 December 2026, 10 AM IST). Compare instants, deduplicate S057 and classify S006 as past. Upcoming excludes cancellations and flags S068’s winter-break conflict with `needs_clarification`. Unfiltered history retains it.
+- Normalize day-first slash dates and lowercase progress IDs. Date bounds are inclusive. ST015 has no roadmap (`not_found`) or progress (empty list). L057 disputes ST002’s prototype completion, so the roadmap returns `needs_clarification`. Detection requires explicit wording near the milestone title.
+- Filter internal FAQs to coaches before ranking. Latest answers win (F017 and F018). Topic matching can miss paraphrases.
 
 ## Actions
 
-All authorized roles can act. Paused students retain support and history but cannot reschedule.
-Require 12 hours’ notice for both times and count up to three changes per student in the IST month of the request. Reject unchanged times, student or mentor overlaps, and 30 December through 3 January inclusive. Repeated feedback or escalation creates separate records because the contract has no retry key.
+All authorized roles may act. Paused students retain support and history only. Both booking times need 12 hours’ notice. Allow three moves per student per IST request month. Reject unchanged times, student or mentor overlaps, and 30 December through 3 January inclusive.
 
-Run one process per working directory. Actions append to Git-ignored `actions_log.jsonl` before changing state. Keep it private. Startup revalidates and replays it to restore bookings, quotas and IDs. No external messages are sent.
+Run one process per working directory. Keep `actions_log.jsonl` private. Actions append before mutation and replay on startup. Repeated feedback and escalations create distinct records. No external messages are sent.
