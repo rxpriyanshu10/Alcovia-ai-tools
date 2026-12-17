@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import request from 'supertest'
@@ -22,6 +22,68 @@ const move = (new_datetime: string, session_id = 'S005', parent = 'P014') =>
   call('reschedule_session', { session_id, new_datetime }, parent)
 const good = '2026-12-28T17:30:00+05:30'
 const student_id = 'ST014'
+
+it('replays the complete sample sequence twice across consecutive resets', async () => {
+  const samples = JSON.parse(readFileSync('data/sample_calls.json', 'utf8'))
+  for (let run = 0; run < 2; run++) {
+    for (const s of samples) {
+      const { body } = await request(app)
+        .post('/tools/' + s.tool)
+        .send(s.request)
+      expect(body, s.tool).toEqual(s.response)
+    }
+    expect(log().trim().split('\n')).toHaveLength(3)
+    for (let i = 0; i < 2; i++) {
+      expect((await request(app).post('/reset')).body).toEqual({ ok: true, data: {} })
+      expect(log()).toBe('')
+      const { data } = await call('list_sessions', { student_id, status: 'upcoming' })
+      expect(data.sessions.map((s: { start: string }) => s.start)).toEqual([
+        '2026-12-26T18:00:00+05:30',
+        '2026-12-29T16:30:00+05:30',
+      ])
+    }
+  }
+})
+
+it('rejects retries of the same instant without spending quota or changing another student', async () => {
+  expect((await move(good)).ok).toBe(true)
+  for (const when of [good, '2026-12-28T12:00:00Z']) expect((await move(when)).ok).toBe(false)
+  expect(log().trim().split('\n')).toHaveLength(1)
+  for (const day of [24, 25]) expect((await move('2026-12-' + day + 'T10:00:00Z')).ok).toBe(true)
+  expect((await move(good)).ok).toBe(false)
+  expect((await move(good, 'S001', 'P001')).ok).toBe(true)
+})
+
+it('serializes simultaneous moves for the same mentor without identifying the other family', async () => {
+  const results = await Promise.all([move(good), move(good, 'S040', 'P008')])
+  expect(results.filter((r) => r.ok)).toHaveLength(1)
+  expect(results.find((r) => !r.ok).error).toEqual({
+    code: 'invalid_request',
+    message: 'That time is unavailable. Ask for another time.',
+  })
+  expect(log().trim().split('\n')).toHaveLength(1)
+})
+
+it('keeps the log, live state and replay consistent if reset races a write', async () => {
+  const [result, reset] = await Promise.all([move(good), request(app).post('/reset')])
+  expect(result.ok && reset.body.ok).toBe(true)
+  const live = await call('list_sessions', { student_id })
+  expect(JSON.stringify(live).includes(good)).toBe(log().length > 0)
+  app = createApp(path)
+  expect(await call('list_sessions', { student_id })).toEqual(live)
+})
+
+it('rejects a caller-supplied owner even for a session they control', async () => {
+  const args = { session_id: 'S005', student_id, new_datetime: good }
+  expect((await call('reschedule_session', args)).error.code).toBe('invalid_request')
+  expect(log()).toBe('')
+})
+
+it('rejects a log entry with a mismatched actor before restoring a schedule', async () => {
+  expect((await move(good)).ok).toBe(true)
+  writeFileSync(path, log().replace('P014', 'P001'))
+  expect(() => createApp(path)).toThrow()
+})
 
 it('publishes exactly eight schemas and matches all action examples and audit records', async () => {
   const samples = JSON.parse(readFileSync('data/sample_calls.json', 'utf8'))

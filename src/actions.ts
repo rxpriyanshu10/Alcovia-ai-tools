@@ -1,6 +1,7 @@
 import { appendFileSync, readFileSync } from 'node:fs'
 import { z } from 'zod'
-import { ToolError, type Caller } from './access.ts'
+import { isDeepStrictEqual } from 'node:util'
+import { authorize, identity, ToolError, type Caller } from './access.ts'
 import { localDate, timestamp, type Data, type Session } from './data.ts'
 import { publicSession, winterBreak } from './reads.ts'
 import { requiredText, student_id, tool } from './tool.ts'
@@ -25,14 +26,11 @@ const feedback = z.strictObject({
   student_id,
   text: requiredText.describe('Feedback or complaint in the caller’s words.'),
 })
-const event = z
-  .discriminatedUnion('tool', [
-    z.object({ tool: z.literal('reschedule_session'), args: moveArgs }),
-    z.object({ tool: z.literal('escalate_to_coach'), args: escalation }),
-    z.object({ tool: z.literal('log_feedback'), args: feedback }),
-  ])
-  .and(z.object({ timestamp }))
-type Event = z.infer<typeof event>
+type Event = { timestamp: string } & (
+  | { tool: 'reschedule_session'; args: z.infer<typeof moveArgs> }
+  | { tool: 'escalate_to_coach'; args: z.infer<typeof escalation> }
+  | { tool: 'log_feedback'; args: z.infer<typeof feedback> }
+)
 
 const notice = 12 * 60 * 60 * 1000
 const end = (s: Session, start: number) => start + s.duration_min * 60000
@@ -83,19 +81,17 @@ export function actions(db: Data, path: string) {
     counts.set(key, count(key) + 1)
   }
 
-  appendFileSync(path, '', { mode: 0o600 })
-  for (const line of readFileSync(path, 'utf8').split('\n')) {
-    if (line) apply(event.parse(JSON.parse(line)))
-  }
+  let replaying = true
 
   // No await between validation, append and mutation in this single-process service.
   function record(caller: Caller, row: Event, data: object) {
-    appendFileSync(path, JSON.stringify({ ...caller, ...row, data }) + '\n', { mode: 0o600 })
+    if (!replaying)
+      appendFileSync(path, JSON.stringify({ ...caller, ...row, data }) + '\n', { mode: 0o600 })
     apply(row)
     return data
   }
 
-  return [
+  const tools = [
     tool(
       'reschedule_session',
       'Move one confirmed upcoming session. Check list_sessions and confirm the exact new time first. Both times require 12 hours’ notice. Limit three changes per student per IST month. On rejection ask for another time or contact the coach.',
@@ -149,4 +145,26 @@ export function actions(db: Data, path: string) {
       },
     ),
   ]
+
+  // Re-run authorization, policy and input checks without appending a second time.
+  // Discard this snapshot on any discrepancy, without printing private log contents.
+  appendFileSync(path, '', { mode: 0o600 })
+  const log = readFileSync(path, 'utf8')
+  if (log && !log.endsWith('\n')) throw Error('Incomplete action log')
+  for (const [index, line] of log.split('\n').entries()) {
+    if (!line) continue
+    try {
+      const row = JSON.parse(line)
+      const caller = identity.parse(row)
+      const scope = authorize(db, caller)
+      const action = tools.find((t) => t.definition.name === row.tool)
+      if (!action || row.timestamp !== db.timestamp) throw Error()
+      const data = action.invoke({ db, scope, caller }, row.args)
+      if (!isDeepStrictEqual(data, row.data)) throw Error()
+    } catch {
+      throw Error('Invalid action log at line ' + (index + 1))
+    }
+  }
+  replaying = false
+  return tools
 }
