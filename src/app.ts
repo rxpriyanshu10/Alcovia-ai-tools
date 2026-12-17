@@ -6,7 +6,8 @@ import { reads } from './reads.ts'
 import { actions } from './actions.ts'
 import { writeFileSync } from 'node:fs'
 
-const envelope = identity.extend({args:z.record(z.string(),z.unknown())}).strict()
+// Let the strict tool schema see every original key, including __proto__.
+const envelope = identity.extend({args:z.unknown()}).strict()
 
 export function createApp(path = 'actions_log.jsonl') {
   let db = load()

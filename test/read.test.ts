@@ -83,7 +83,8 @@ it('withholds internal FAQs and avoids irrelevant answers',async () => {
 
 it('returns structured errors without reflecting input',async () => {
   const post = () => request(app).post('/tools/list_students')
-  for (const input of ['{','null',JSON.stringify({caller_id:'P001',role:'parent',args:{role:'coach',text:'secret'}})]) {
+  for (const input of ['{','null',JSON.stringify({caller_id:'P001',role:'parent',args:{role:'coach',text:'secret'}}),
+    JSON.stringify({caller_id:'P001',role:'parent',args:{['__proto__']:{role:'coach'}}})]) {
     const {body} = await post().type('json').send(input)
     expect(body).toEqual({ok:false,error:{code:'invalid_request',message:expect.any(String)}})
     expect(JSON.stringify(body)).not.toContain('secret')
