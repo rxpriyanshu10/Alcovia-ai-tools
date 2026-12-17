@@ -69,7 +69,7 @@ export const reads = [
 
   tool(
     'list_sessions',
-    'List by start time, earliest first. Use upcoming for future scheduled sessions, past for elapsed starts, omit for all records including cancellations. A null summary means none is available. Verify schedule conflicts with the coach.',
+    'List by start time, earliest first. Use upcoming for future scheduled sessions or past for elapsed starts. Omit status for raw booking history including cancellations and disputed dates. A null summary means none is available. On needs_clarification, verify with the coach before promising a session.',
     z.strictObject({ student_id, status: z.enum(['past', 'upcoming']).optional() }),
     ({ db, scope }, { student_id, status }) => {
       scope.student(student_id)
@@ -79,7 +79,7 @@ export const reads = [
         if (status === 'upcoming') return future && s.status === 'scheduled'
         return status !== 'past' || !future
       })
-      if (rows.some((s) => s.status === 'scheduled' && winterBreak(Date.parse(s.start)))) {
+      if (status === 'upcoming' && rows.some((s) => winterBreak(Date.parse(s.start)))) {
         throw new ToolError(
           'needs_clarification',
           'A booking conflicts with winter break. Confirm with the coach.',
