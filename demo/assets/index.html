@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Alcovia · Tool explorer</title>
+    <link rel="stylesheet" href="/assets/swagger-ui.css" />
+    <link rel="stylesheet" href="/assets/theme.css" />
+    <script defer src="/assets/swagger-ui-bundle.js"></script>
+    <script defer src="/assets/explorer.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <span class="brand"
+          ><svg width="30" height="30" viewBox="0 0 30 30" aria-hidden="true">
+            <path fill="currentColor" d="M0 27 12 3h6L6 27zm11 0 9-18 10 18h-7l-3-6-3 6z" /></svg
+          >Alcovia</span
+        >
+        <span class="label">Developer sandbox</span>
+        <a href="/openapi.json">OpenAPI 3.1 ↗</a>
+      </nav>
+    </header>
+    <main>
+      <section class="intro">
+        <div>
+          <div class="eyebrow">INTERACTIVE REFERENCE</div>
+          <h1>Tool explorer</h1>
+          <p>
+            Open an endpoint, select a named example and press <b>Execute</b>. Use only synthetic
+            data. The clock is fixed at <b>21 Dec 2026, 10:00 IST</b>.
+          </p>
+        </div>
+        <aside>
+          <span>Private browser session</span>
+          <p>
+            Changes last until reset, restart or 15 minutes of inactivity. Identities are simulated.
+          </p>
+          <button type="button" id="reset">Reset sandbox</button
+          ><output id="status" aria-live="polite"></output>
+        </aside>
+      </section>
+      <section class="guide" aria-label="Suggested walkthroughs">
+        <h2>Try a sequence</h2>
+        <p>
+          <b>Reschedule</b>
+          <span
+            ><a href="#/Scheduling/reschedule_session">Run Move 1</a> then
+            <a href="#/Scheduling/list_sessions">select Verify move</a> to see S005 at its new
+            time.</span
+          >
+        </p>
+        <p>
+          <b>Quota</b>
+          <span
+            >Reset, then run <a href="#/Scheduling/reschedule_session">moves 1–4</a> in order. The
+            fourth request should be refused.</span
+          >
+        </p>
+        <p>
+          <b>Privacy</b>
+          <span
+            >Compare
+            <a href="#/Scheduling/list_sessions">the unrelated parent and injection tests</a>. Only
+            the family summary is returned for S010.</span
+          >
+        </p>
+      </section>
+      <div id="swagger-ui"></div>
+    </main>
+    <footer>
+      Alcovia · Synthetic dataset &nbsp; / &nbsp; <a href="/assets/NOTICE">Swagger UI</a> ·
+      <a href="/assets/LICENSE">License</a>
+    </footer>
+  </body>
+</html>

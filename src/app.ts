@@ -9,6 +9,10 @@ import { actions } from './actions.ts'
 const envelope = identity.extend({ args: z.unknown() }).strict()
 
 export function createApp(path = 'actions_log.jsonl') {
+  return createService(path).app
+}
+
+export function createService(path: string) {
   let db = load()
   let tools = [...reads, ...actions(db, path)]
   const app = express()
@@ -19,7 +23,8 @@ export function createApp(path = 'actions_log.jsonl') {
     next()
   })
   app.use(express.json({ limit: '32kb' }))
-  app.get('/tools', (_req, res) => res.json(tools.map((t) => t.definition)))
+  const definitions = tools.map((t) => t.definition)
+  app.get('/tools', (_req, res) => res.json(definitions))
   app.post('/reset', (_req, res) => {
     const fresh = load()
     tools = [...reads, ...actions(fresh, path, 'reset')]
@@ -51,5 +56,5 @@ export function createApp(path = 'actions_log.jsonl') {
     res.status(known ? 200 : malformed ? 400 : 500).json({ ok: false, error: { code, message } })
   }
   app.use(errors)
-  return app
+  return { app, definitions }
 }
