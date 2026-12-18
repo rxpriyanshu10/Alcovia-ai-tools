@@ -7,7 +7,7 @@ With Node.js 22.21+ and npm, run `npm ci && npm start` from the repository root.
 
 ## Access and data decisions
 
-- Keep the service private. The [brief](ASSIGNMENT.md) assumes the app supplies authenticated identities. Direct clients can assert identities or reset state.
+- Keep the service private. The [brief](https://github.com/gaurav-alcovia/sde-intern-take-home/blob/main/ASSIGNMENT.md) assumes the app supplies authenticated identities. Direct clients can assert identities or reset state.
 - Teens see themselves. Parents and coaches need reciprocal links. Unknown and inaccessible IDs return `forbidden`. Name searches preserve both Aaravs for C02. The loader drops contacts and internal notes, including S010’s injection and S012’s confidential note. Everyone gets only family summaries or null.
 - Use `meta.json` time (21 December 2026, 10 AM IST). Compare instants, deduplicate S057 and classify S006 as past. Upcoming excludes cancellations and flags S068’s winter-break conflict with `needs_clarification`. Unfiltered history retains it.
 - Normalize day-first slash dates and lowercase progress IDs. Date bounds are inclusive. ST015 has no roadmap (`not_found`) or progress (empty list). L057 disputes ST002’s prototype completion, so the roadmap returns `needs_clarification`. Detection requires explicit wording near the milestone title.
